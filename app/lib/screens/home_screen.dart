@@ -1,5 +1,8 @@
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+// Use the SDK's bundled Material API for compatibility with older Flutter SDKs.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:image_picker/image_picker.dart';
@@ -40,7 +43,6 @@ class _HomeScreenState extends State<HomeScreen> {
   List<DetectedField>? _detected;
   String? _filename;
   String? _busy;
-  int _step = 0;
   String? _error;
 
   @override
@@ -144,141 +146,169 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final document = _document;
     final ready = _busy == null;
+    final showCamera = switch (defaultTargetPlatform) {
+      TargetPlatform.android || TargetPlatform.iOS => true,
+      _ => false,
+    };
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       appBar: Workspace.appBar(),
       body: Workspace(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            StepHeader(current: _step),
+            const StepHeader(current: 0),
+            const SizedBox(height: WorkspaceStyle.sectionGap),
+            Text('Prepare a safe copy', style: theme.textTheme.headlineMedium),
+            const SizedBox(height: 6),
             Text(
-              'Share a purpose-limited copy',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                color: const Color(0xff183531),
-                fontWeight: FontWeight.w700,
+              'Choose a document and decide who needs to see it.',
+              style: theme.textTheme.bodyLarge?.copyWith(
+                color: WorkspaceStyle.muted,
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              _step == 0
-                  ? 'Step 1: pick the document image. It stays on this device.'
-                  : 'Step 2: say who will receive it. Only field types are analysed.',
-              style: theme.textTheme.bodyLarge,
-            ),
-            const SizedBox(height: 24),
-            if (_step == 0)
-              Panel(
+            const SizedBox(height: WorkspaceStyle.sectionGap),
+            WorkspaceColumns(
+              preview: Panel(
+                frosted: true,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      _filename ?? 'Document image',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      constraints: const BoxConstraints(minHeight: 210),
-                      decoration: BoxDecoration(
-                        color: const Color(0xffe8f2ee),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
+                    Text('Document image', style: theme.textTheme.titleLarge),
+                    const SizedBox(height: WorkspaceStyle.gap),
+                    PreviewSurface(
                       child: document == null
-                          ? const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(24),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.document_scanner_outlined,
-                                      size: 52,
-                                      color: Color(0xff096357),
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 30,
+                                horizontal: 10,
+                              ),
+                              child: Column(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(16),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(20),
                                     ),
-                                    SizedBox(height: 12),
-                                    Text('Choose a PNG or JPEG up to 20 MB.'),
-                                  ],
-                                ),
+                                    child: const Icon(
+                                      Icons.document_scanner_outlined,
+                                      size: 36,
+                                      color: WorkspaceStyle.teal,
+                                    ),
+                                  ),
+                                  const SizedBox(height: WorkspaceStyle.gap),
+                                  Text(
+                                    'Choose an image to begin',
+                                    style: theme.textTheme.titleMedium,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  const Text(
+                                    'PNG or JPEG · up to 20 MB',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ],
                               ),
                             )
-                          : ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
-                              child: ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxHeight: 430,
-                                ),
-                                child: Image.memory(
-                                  document.bytes,
-                                  fit: BoxFit.contain,
-                                  semanticLabel: 'Selected document',
-                                ),
+                          : ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 420),
+                              child: Image.memory(
+                                document.bytes,
+                                fit: BoxFit.contain,
+                                semanticLabel: 'Selected document',
                               ),
                             ),
                     ),
-                    const SizedBox(height: 14),
+                    if (_filename case final filename?) ...[
+                      const SizedBox(height: 8),
+                      Text(filename, style: theme.textTheme.titleSmall),
+                    ],
+                    const SizedBox(height: WorkspaceStyle.gap),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
                       children: [
-                        OutlinedButton.icon(
-                          onPressed: ready
-                              ? () => _pick(ImageSource.gallery)
-                              : null,
-                          icon: const Icon(Icons.image_outlined),
-                          label: Text(
-                            document == null ? 'Choose image' : 'Change image',
+                        if (document == null)
+                          FilledButton.icon(
+                            onPressed: ready
+                                ? () => _pick(ImageSource.gallery)
+                                : null,
+                            icon: const Icon(Icons.upload_outlined),
+                            label: const Text('Choose image'),
+                          )
+                        else
+                          OutlinedButton.icon(
+                            onPressed: ready
+                                ? () => _pick(ImageSource.gallery)
+                                : null,
+                            icon: const Icon(Icons.image_outlined),
+                            label: const Text('Change image'),
                           ),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed: ready
-                              ? () => _pick(ImageSource.camera)
-                              : null,
-                          icon: const Icon(Icons.photo_camera_outlined),
-                          label: const Text('Camera'),
-                        ),
-                        PopupMenuButton<_Sample>(
-                          enabled: ready,
-                          tooltip: 'Choose a synthetic sample',
-                          onSelected: _sample,
-                          itemBuilder: (_) => [
+                        MenuAnchor(
+                          menuChildren: [
                             for (final sample in _Sample.values)
-                              PopupMenuItem(
-                                value: sample,
+                              MenuItemButton(
+                                style: MenuItemButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                ),
+                                onPressed: () => _sample(sample),
                                 child: Text(sample.label),
                               ),
                           ],
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(
-                              vertical: 13,
-                              horizontal: 9,
-                            ),
-                            child: Text('Try a sample'),
-                          ),
+                          builder: (context, controller, child) =>
+                              OutlinedButton.icon(
+                                onPressed: ready
+                                    ? () => controller.isOpen
+                                          ? controller.close()
+                                          : controller.open()
+                                    : null,
+                                icon: const Icon(Icons.auto_awesome_outlined),
+                                label: const Text('Try a sample'),
+                              ),
                         ),
+                        if (showCamera)
+                          OutlinedButton.icon(
+                            onPressed: ready
+                                ? () => _pick(ImageSource.camera)
+                                : null,
+                            icon: const Icon(Icons.photo_camera_outlined),
+                            label: const Text('Camera'),
+                          ),
                       ],
                     ),
                     if (_error case final error?) ...[
                       const SizedBox(height: 12),
-                      Text(error, style: TextStyle(color: colors.error)),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          error,
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ),
                     ],
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: document != null && ready
-                          ? () => setState(() => _step = 1)
-                          : null,
-                      icon: const Icon(Icons.arrow_forward),
-                      label: const Text("Next: choose recipient"),
+                    const SizedBox(height: WorkspaceStyle.gap),
+                    const Row(
+                      children: [
+                        Icon(
+                          Icons.lock_outline,
+                          size: 18,
+                          color: WorkspaceStyle.teal,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text('Your image stays on this device.'),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
-            if (_step == 1)
-              Panel(
+              controls: Panel(
+                frosted: true,
                 child: Form(
                   key: _formKey,
                   child: Column(
@@ -289,87 +319,133 @@ class _HomeScreenState extends State<HomeScreen> {
                         style: theme.textTheme.titleLarge,
                       ),
                       const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          for (final recipient in Recipient.values)
-                            ChoiceChip(
-                              label: Text(recipient.label),
-                              selected: _recipient == recipient,
-                              onSelected: ready
-                                  ? (_) =>
-                                        setState(() => _recipient = recipient)
-                                  : null,
-                            ),
-                        ],
+                      RadioGroup<Recipient>(
+                        groupValue: _recipient,
+                        onChanged: (recipient) {
+                          if (ready && recipient != null) {
+                            setState(() => _recipient = recipient);
+                          }
+                        },
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final textScale =
+                                MediaQuery.textScalerOf(context).scale(14) / 14;
+                            final twoColumns =
+                                constraints.maxWidth >= 350 * textScale;
+                            final width = twoColumns
+                                ? (constraints.maxWidth - 8) / 2
+                                : constraints.maxWidth;
+                            return Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                for (final recipient in Recipient.values)
+                                  SizedBox(
+                                    width: width,
+                                    child: Material(
+                                      color: _recipient == recipient
+                                          ? WorkspaceStyle.mint
+                                          : Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        side: BorderSide(
+                                          color: _recipient == recipient
+                                              ? WorkspaceStyle.teal
+                                              : WorkspaceStyle.line,
+                                        ),
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      child: RadioListTile<Recipient>(
+                                        value: recipient,
+                                        enabled: ready,
+                                        selected: _recipient == recipient,
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                        contentPadding: const EdgeInsets.only(
+                                          right: 12,
+                                        ),
+                                        title: Text(recipient.label),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
                       ),
                       if (_recipient == Recipient.custom) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: WorkspaceStyle.gap),
                         TextFormField(
                           controller: _customText,
                           enabled: ready,
                           validator: _validateCustom,
                           maxLength: 200,
-                          maxLines: 2,
+                          minLines: 2,
+                          maxLines: 4,
                           decoration: const InputDecoration(
                             labelText: 'Custom recipient',
+                            alignLabelWithHint: true,
                             hintText:
-                                'Describe the recipient - no personal details',
+                                'Describe the recipient without personal details',
                           ),
                         ),
                       ],
-                      const SizedBox(height: 24),
+                      const SizedBox(height: WorkspaceStyle.sectionGap),
                       Text(
                         'Language for reasons',
                         style: theme.textTheme.titleMedium,
                       ),
-                      const SizedBox(height: 9),
-                      SegmentedButton<DecisionLanguage>(
-                        showSelectedIcon: false,
-                        segments: [
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
                           for (final language in DecisionLanguage.values)
-                            ButtonSegment(
-                              value: language,
+                            ChoiceChip(
                               label: Text(language.label),
+                              labelPadding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 7,
+                              ),
+                              backgroundColor: Colors.white,
+                              selectedColor: WorkspaceStyle.mint,
+                              selected: _language == language,
+                              onSelected: ready
+                                  ? (_) => setState(() => _language = language)
+                                  : null,
                             ),
                         ],
-                        selected: {_language},
-                        onSelectionChanged: ready
-                            ? (language) =>
-                                  setState(() => _language = language.single)
-                            : null,
                       ),
-                      const SizedBox(height: 25),
+                      const SizedBox(height: WorkspaceStyle.sectionGap),
                       FilledButton.icon(
                         onPressed: document != null && ready ? _analyse : null,
                         icon: const Icon(Icons.manage_search),
                         label: const Text('Analyse document'),
                       ),
-                      TextButton(
+                      const SizedBox(height: 4),
+                      TextButton.icon(
                         onPressed: document != null && ready
                             ? () => _analyse(manual: true)
                             : null,
-                        child: const Text('Mark fields manually'),
+                        icon: const Icon(Icons.crop_free),
+                        label: const Text('Mark fields manually'),
                       ),
-                      if (_step == 1)
-                        TextButton.icon(
-                          onPressed: ready
-                              ? () => setState(() => _step = 0)
-                              : null,
-                          icon: const Icon(Icons.arrow_back),
-                          label: const Text("Back to image"),
-                        ),
                       if (_busy case final status?) ...[
                         const SizedBox(height: 9),
                         const LinearProgressIndicator(),
                         const SizedBox(height: 7),
-                        Text(status, textAlign: TextAlign.center),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(status, textAlign: TextAlign.center),
+                        ),
                       ],
                     ],
                   ),
                 ),
               ),
+            ),
           ],
         ),
       ),
