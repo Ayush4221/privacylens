@@ -54,7 +54,12 @@
       const lines = data.lines ?? (data.blocks ?? []).flatMap((block) =>
         (block.paragraphs ?? []).flatMap((paragraph) => paragraph.lines ?? []));
       return lines.filter(({ text, bbox }) => text && bbox)
-        .map(({ text, bbox }) => ({ text, ...bbox }));
+        .map(({ text, bbox, words }) => ({
+          text,
+          ...bbox,
+          words: (words ?? []).filter((word) => word.text && word.bbox)
+            .map((word) => ({ text: word.text, ...word.bbox })),
+        }));
     }
 
     try {

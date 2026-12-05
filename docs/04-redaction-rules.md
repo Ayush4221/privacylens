@@ -16,8 +16,8 @@ Machine-readable version: `reference/redaction-rules.json`. The server loads it 
 | Action | What the redactor does |
 |---|---|
 | `keep` | Nothing |
-| `mask` | Fill the box with a solid colour, then draw `XXXX XXXX 1234` (last 4 chars of the local value) inside it. If the value is unknown (manual box), behaves like `remove` |
-| `remove` | Fill the box with solid black (expand box 4 px on each side) |
+| `mask` | Pixelate + blur all but the last `visibleLast` characters (default 4) of the value; the visible characters keep their original pixels. If the value is unknown (manual box), behaves like `remove` |
+| `remove` | Pixelate + blur the value part only (a label such as `Name:` stays readable) |
 
 Then: draw the watermark strip along the bottom, encode as PNG. Re-encoding drops EXIF and any original metadata.
 
@@ -44,3 +44,9 @@ Then: draw the watermark strip along the bottom, encode as PNG. Re-encoding drop
 Custom purposes start strict (share little) and let Gemini argue for more.
 
 These are reasonable defaults for a demo, not statements of what any business is legally entitled to. Some hotels may ask for date of birth to confirm a guest is an adult; the user can keep any field and the app explains the trade-off.
+
+## Indian guidance behind the defaults
+- **DPDP Act 2023** (Rules notified Nov 2025, most obligations from May 2027): share only the personal data the specified purpose needs (purpose limitation, data minimisation).
+- **Aadhaar:** UIDAI's masked Aadhaar hides the first 8 digits and shows the last 4. Never keep a full number.
+- **PAN:** no official masking standard exists. Treated as a sensitive financial identifier: at most the last 4 characters when masked; kept in full only for loan or payroll purposes.
+- These are product defaults, not legal advice.

@@ -15,6 +15,15 @@ extension type _OcrLine(JSObject _) implements JSObject {
   external double get y0;
   external double get x1;
   external double get y1;
+  external JSArray<_OcrWord>? get words;
+}
+
+extension type _OcrWord(JSObject _) implements JSObject {
+  external String get text;
+  external double get x0;
+  external double get y0;
+  external double get x1;
+  external double get y1;
 }
 
 FieldDetector createFieldDetector() => WebFieldDetector();
@@ -31,6 +40,13 @@ class WebFieldDetector implements FieldDetector {
           TextLine(
             line.text,
             Rect.fromLTRB(line.x0, line.y0, line.x1, line.y1),
+            [
+              for (final word in line.words?.toDart ?? const <_OcrWord>[])
+                TextWord(
+                  word.text,
+                  Rect.fromLTRB(word.x0, word.y0, word.x1, word.y1),
+                ),
+            ],
           ),
       ]),
     );

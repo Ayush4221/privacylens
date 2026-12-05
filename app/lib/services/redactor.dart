@@ -10,20 +10,29 @@ import '../models/detected_field.dart';
 import 'document_image.dart';
 
 class RedactionTask {
-  const RedactionTask(this.document, this.fields, this.actions, this.watermark);
+  const RedactionTask(
+    this.document,
+    this.fields,
+    this.actions,
+    this.watermark, [
+    this.visibleLast = const {},
+  ]);
   final DocumentImage document;
   final List<DetectedField> fields;
   final Map<String, RedactionAction> actions;
   final String watermark;
+
+  /// Per field id: trailing characters left visible when masking (default 4).
+  final Map<String, int> visibleLast;
 }
 
 Future<Uint8List> redact(RedactionTask task) => compute(_render, task);
 
-String? maskSuffix(DetectedField field) {
+String? maskSuffix(DetectedField field, [int visible = 4]) {
   final value = field.value?.trim();
-  if (value == null || value.length <= 4) return null;
-  final suffix = value.substring(value.length - 4);
-  return RegExp(r'^[A-Za-z0-9]{4}$').hasMatch(suffix) ? suffix : null;
+  if (value == null || visible <= 0 || value.length <= visible) return null;
+  final suffix = value.substring(value.length - visible);
+  return RegExp('^[A-Za-z0-9]{$visible}\$').hasMatch(suffix) ? suffix : null;
 }
 
 Uint8List _render(RedactionTask task) {
@@ -48,7 +57,7 @@ Uint8List _render(RedactionTask task) {
     width: width,
     height: image.height + lines.length * lineHeight + 22,
   );
-  img.fill(canvas, color: img.ColorRgb8(17, 52, 47));
+  img.fill(canvas, color: img.ColorRgb8(238, 242, 241));
   img.compositeImage(canvas, image, dstX: offset);
 
   final bounds = Rect.fromLTWH(
@@ -57,70 +66,30 @@ Uint8List _render(RedactionTask task) {
     image.width.toDouble(),
     image.height.toDouble(),
   );
-  final regions = <({Rect box, Rect core, String? suffix})>[];
+  Rect scaled(Rect box) => Rect.fromLTRB(
+    box.left * image.width / task.document.width + offset,
+    box.top * image.height / task.document.height,
+    box.right * image.width / task.document.width + offset,
+    box.bottom * image.height / task.document.height,
+  );
+
+  // Blur only the sensitive segment of each field, so the rest of the document
+  // keeps its original pixels and does not look edited:
+  //  - remove: the value only (a label such as "Name:" stays readable)
+  //  - mask: everything except the last 4 characters
   for (final field in task.fields) {
     final action = task.actions[field.id] ?? RedactionAction.remove;
     if (action == RedactionAction.keep) continue;
-    final suffix = action == RedactionAction.mask ? maskSuffix(field) : null;
-    final core = Rect.fromLTRB(
-      field.box.left * image.width / task.document.width + offset,
-      field.box.top * image.height / task.document.height,
-      field.box.right * image.width / task.document.width + offset,
-      field.box.bottom * image.height / task.document.height,
-    );
-    final box = core.inflate(4).intersect(bounds);
-    if (!box.isEmpty) {
-      regions.add((box: box, core: core, suffix: suffix));
+    final value = field.valueBox ?? field.box;
+    var target = value;
+    final visible = task.visibleLast[field.id] ?? 4;
+    if (action == RedactionAction.mask && maskSuffix(field, visible) != null) {
+      target = field.maskBox != null && visible == 4
+          ? field.maskBox!
+          : _hiddenPart(value, field.value!.trim(), visible);
     }
-  }
-
-  // Pixelate then blur every redacted region so the original pixels are gone.
-  for (final region in regions) {
-    _blurRegion(canvas, region.box);
-  }
-  // Masked fields keep a readable last-4 label on a dark plate over the blur.
-  for (final region in regions.where((entry) => entry.suffix != null)) {
-    // Only skip the label when another redacted field truly overlaps this one.
-    // Neighbouring lines that merely touch after padding must not hide the
-    // last 4 digits.
-    if (regions.any(
-      (other) => other.core != region.core && other.core.overlaps(region.core),
-    )) {
-      continue;
-    }
-    final suffix = region.suffix!;
-    String? label;
-    img.BitmapFont? textFont;
-    for (final candidate in ['XXXX XXXX $suffix', 'XXXX $suffix', suffix]) {
-      for (final font in [img.arial24, img.arial14]) {
-        if (region.box.height >= font.lineHeight + 2 &&
-            region.box.width >= _textWidth(candidate, font) + 8) {
-          label = candidate;
-          textFont = font;
-          break;
-        }
-      }
-      if (label != null) break;
-    }
-    if (label == null || textFont == null) continue;
-    _fillRegion(
-      canvas,
-      Rect.fromLTWH(
-        region.box.left,
-        region.box.top,
-        (_textWidth(label, textFont) + 8).toDouble(),
-        region.box.height,
-      ),
-      img.ColorRgb8(46, 52, 51),
-    );
-    img.drawString(
-      canvas,
-      label,
-      font: textFont,
-      x: region.box.left.ceil() + 4,
-      y: region.box.top.ceil() + 1,
-      color: img.ColorRgb8(255, 255, 255),
-    );
+    final box = scaled(target).inflate(2).intersect(bounds);
+    if (!box.isEmpty) _blurRegion(canvas, box);
   }
   for (final (index, line) in lines.indexed) {
     img.drawString(
@@ -129,20 +98,21 @@ Uint8List _render(RedactionTask task) {
       font: font,
       x: 16,
       y: image.height + 10 + index * lineHeight,
-      color: img.ColorRgb8(255, 255, 255),
+      color: img.ColorRgb8(70, 84, 82),
     );
   }
   return img.encodePng(canvas);
 }
 
-void _fillRegion(img.Image canvas, Rect box, img.Color color) {
-  img.fillRect(
-    canvas,
-    x1: box.left.floor(),
-    y1: box.top.floor(),
-    x2: box.right.ceil() - 1,
-    y2: box.bottom.ceil() - 1,
-    color: color,
+/// Left part of [box] that covers all but the last 4 characters of [text],
+/// estimated from the character count when OCR gave no word boxes.
+Rect _hiddenPart(Rect box, String text, int visible) {
+  final fraction = (text.length - visible) / text.length;
+  return Rect.fromLTRB(
+    box.left,
+    box.top,
+    box.left + box.width * fraction,
+    box.bottom,
   );
 }
 

@@ -64,9 +64,15 @@ class _ReviewScreenState extends State<ReviewScreen> {
         plainText: field.isPlainText,
       );
 
+  /// Trailing characters left visible when masking, as chosen by Gemini and
+  /// capped by the safety rules (4 when there is no recommendation).
+  int _visible(DetectedField field) =>
+      _recommendation(field.id)?.visibleLast ?? 4;
+
   RedactionAction _effective(DetectedField field) {
     final action = _selected(field);
-    return action == RedactionAction.mask && maskSuffix(field) == null
+    return action == RedactionAction.mask &&
+            maskSuffix(field, _visible(field)) == null
         ? RedactionAction.remove
         : action;
   }
@@ -221,6 +227,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
           [..._fields],
           {for (final field in _fields) field.id: _effective(field)},
           _response?.watermark ?? _localWatermark(widget.purpose.recipient),
+          {for (final field in _fields) field.id: _visible(field)},
         ),
       );
       if (!mounted) return;
@@ -296,6 +303,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
           [..._fields],
           {for (final field in _fields) field.id: _effective(field)},
           watermark,
+          {for (final field in _fields) field.id: _visible(field)},
         ),
       );
       if (!mounted) return;
@@ -477,6 +485,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                         page: _page,
                         onPage: (page) => setState(() => _page = page),
                         selected: _selected,
+                        visible: _visible,
                         effective: _effective,
                         decision: (f) => _recommendation(f.id),
                         ruleNote: (f) => _recommendation(f.id) == null
@@ -661,6 +670,7 @@ class _FieldTable extends StatelessWidget {
     required this.page,
     required this.onPage,
     required this.selected,
+    required this.visible,
     required this.effective,
     required this.decision,
     required this.ruleNote,
@@ -673,6 +683,7 @@ class _FieldTable extends StatelessWidget {
   final int page;
   final ValueChanged<int> onPage;
   final RedactionAction Function(DetectedField) selected;
+  final int Function(DetectedField) visible;
   final RedactionAction Function(DetectedField) effective;
   final Decision? Function(DetectedField) decision;
   final String? Function(DetectedField) ruleNote;
@@ -730,7 +741,13 @@ class _FieldTable extends StatelessWidget {
                       foregroundColor: actionColor(effective(f)),
                       alignment: Alignment.centerLeft,
                     ),
-                    child: Text(selected(f).label),
+                    child: Text(
+                      selected(f) == RedactionAction.mask
+                          ? visible(f) == 0
+                                ? 'Blur all'
+                                : 'Blur · last ${visible(f)} shown'
+                          : selected(f).label,
+                    ),
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),

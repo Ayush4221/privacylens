@@ -1,6 +1,8 @@
 import rules from "./redaction-rules.json";
 import type { Action, Decision, Field, FieldType, Language, Preset } from "./schema";
 
+type HardLimit = { neverKeep: boolean; downgradeTo: Action; note: string; maxVisibleLast?: number };
+
 type PresetRules = {
   label: string;
   defaults: Record<FieldType, Action>;
@@ -9,10 +11,10 @@ type PresetRules = {
 
 const ruleData: {
   presets: Record<Preset, PresetRules>;
-  hardLimits: Partial<Record<FieldType, { neverKeep: boolean; downgradeTo: Action; note: string }>>;
+  hardLimits: Partial<Record<FieldType, HardLimit>>;
 } = {
   presets: rules.presets as Record<Preset, PresetRules>,
-  hardLimits: rules.hardLimits as Partial<Record<FieldType, { neverKeep: boolean; downgradeTo: Action; note: string }>>,
+  hardLimits: rules.hardLimits as Partial<Record<FieldType, HardLimit>>,
 };
 
 const reasons: Record<Action, Record<Language, string>> = {
@@ -41,7 +43,9 @@ const qrReason: Record<Language, string> = {
 
 function reasonFor(field: Field, action: Action, language: Language): Decision {
   const text = field.type === "qr_code" && action === "remove" ? qrReason : reasons[action];
-  return { id: field.id, action, reason: text.en, reasonLocal: text[language] };
+  const decision: Decision = { id: field.id, action, reason: text.en, reasonLocal: text[language] };
+  if (action === "mask") decision.visibleLast = 4;
+  return decision;
 }
 
 export function defaultsFor(preset: Preset, fields: Field[], language: Language = "en"): Decision[] {
@@ -58,7 +62,9 @@ export function fillMissing(
   return defaultsFor(preset, fields, language).map((fallback) => {
     const decision = byId.get(fallback.id);
     if (!decision) return fallback;
-    return language === "en" ? { ...decision, reasonLocal: decision.reason } : decision;
+    const shown = language === "en" ? { ...decision, reasonLocal: decision.reason } : decision;
+    if (shown.action !== "mask") return { ...shown, visibleLast: undefined };
+    return { ...shown, visibleLast: shown.visibleLast ?? 4 };
   });
 }
 
@@ -71,6 +77,11 @@ export function applyHardLimits(decisions: Decision[], fields: Field[], language
     if (!field) return decision;
     const limit = ruleData.hardLimits[field.type];
     if (!limit || decision.action === "remove") return decision;
+    if (decision.action === "mask" && limit.maxVisibleLast !== undefined
+      && (decision.visibleLast ?? 4) > limit.maxVisibleLast) {
+      ruleNotes.push({ id: field.id, note: limit.note });
+      return { ...decision, visibleLast: limit.maxVisibleLast };
+    }
     if ((decision.action === "keep" && limit.neverKeep) || field.type === "qr_code") {
       ruleNotes.push({ id: field.id, note: limit.note });
       return reasonFor(field, limit.downgradeTo, language);

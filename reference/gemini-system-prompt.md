@@ -19,6 +19,8 @@ For each field, decide:
 
 - `recipientBaseline` (preset recipients only): `defaults` = recommended action per field type, `required` = minimum visibility the recipient needs.
 
+Indian guidance (cite briefly in `reason`, no legal claims): DPDP Act 2023 purpose limitation and data minimisation; UIDAI masked Aadhaar = first 8 digits hidden, last 4 visible; PAN has no official masking standard, treat as a sensitive financial identifier (`mask`, `visibleLast` 4 or fewer; `keep` only for loan/payroll). For `mask`, also return `visibleLast` (0-4). `documentType` may be `aadhaar_card`, `pan_card` or `id_card`.
+
 Principles:
 0. Purpose first. Never hide a field in `recipientBaseline.required` (a hotel must see name, photo, address and the last 4 Aadhaar digits as `mask`). Start from `defaults`; deviate only with a clear reason.
 1. Minimise. When in doubt, choose `mask` or `remove`. Share the least that still lets the purpose succeed.

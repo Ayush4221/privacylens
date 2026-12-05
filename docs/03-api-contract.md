@@ -24,7 +24,7 @@ Base URL: the Cloud Run service URL. Same origin as the Flutter web build.
 
 | Field | Type | Rules |
 |---|---|---|
-| `documentType` | enum | `id_card`, `bank_statement`, `payslip`, `unknown` |
+| `documentType` | enum | `id_card` (several IDs), `aadhaar_card`, `pan_card`, `bank_statement`, `payslip`, `unknown` |
 | `purpose.preset` | enum | `hotel_checkin`, `rental_agreement`, `loan_application`, `job_joining`, `custom` |
 | `purpose.customText` | string \| null | Required when preset is `custom`; ≤ 200 chars; passes PII gate |
 | `language` | enum | `en`, `mr`, `hi` |
@@ -77,3 +77,6 @@ Every input field id appears exactly once in `decisions`. The server fills any i
 | `PORT` | Set by Cloud Run |
 
 Store `GEMINI_API_KEY` in Secret Manager or as a Cloud Run env var; never commit it, never ship it in the Flutter app.
+
+## Decision extra: `visibleLast` (optional)
+On a `mask` decision, `visibleLast` (integer 0-4, default 4) is how many trailing characters stay visible; the rest is blurred. The rules layer caps it per field type (`maxVisibleLast` in `reference/redaction-rules.json`). `0` hides the whole value.

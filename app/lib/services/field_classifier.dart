@@ -2,10 +2,55 @@ import 'dart:ui';
 
 import '../models/detected_field.dart';
 
-class TextLine {
-  const TextLine(this.text, this.box);
+class TextWord {
+  const TextWord(this.text, this.box);
   final String text;
   final Rect box;
+}
+
+class TextLine {
+  const TextLine(this.text, this.box, [this.words = const []]);
+  final String text;
+  final Rect box;
+  final List<TextWord> words;
+}
+
+Rect? _union(Iterable<TextWord> words) {
+  Rect? box;
+  for (final word in words) {
+    box = box == null ? word.box : box.expandToInclude(word.box);
+  }
+  return box;
+}
+
+/// Words after the first "label:" word, i.e. the value of a labelled line.
+Rect? _afterLabel(TextLine line) {
+  final index = line.words.indexWhere((word) => word.text.contains(':'));
+  if (index < 0 || index >= line.words.length - 1) return null;
+  return _union(line.words.skip(index + 1));
+}
+
+/// Boxes for a value found in a line. [hidden] covers all words but the last
+/// one, so a spaced number such as "0000 1111 2222" keeps "2222" untouched.
+({Rect value, Rect? hidden})? _valueBoxes(TextLine line, String? value) {
+  if (value == null) return null;
+  final target = value.replaceAll(RegExp(r'\s'), '');
+  final words = line.words;
+  for (var start = 0; start < words.length; start++) {
+    var joined = '';
+    for (var end = start; end < words.length; end++) {
+      joined += words[end].text.replaceAll(RegExp(r'\s'), '');
+      if (joined == target) {
+        final all = _union(words.sublist(start, end + 1))!;
+        final hidden = end > start && words[end].text.trim().length >= 4
+            ? _union(words.sublist(start, end))
+            : null;
+        return (value: all, hidden: hidden);
+      }
+      if (joined.length >= target.length) break;
+    }
+  }
+  return null;
 }
 
 final _aadhaar = RegExp(r'\b\d{4}\s?\d{4}\s?\d{4}\b');
@@ -53,8 +98,23 @@ List<DetectedField> classifyLines(List<TextLine> rawLines) {
   var belowIdHeader = false;
   var hasName = false;
 
-  void add(FieldType type, Rect box, [String? value]) {
-    fields.add(DetectedField(id: '', type: type, box: box, value: value));
+  void add(
+    FieldType type,
+    Rect box, [
+    String? value,
+    Rect? valueBox,
+    Rect? maskBox,
+  ]) {
+    fields.add(
+      DetectedField(
+        id: '',
+        type: type,
+        box: box,
+        value: value,
+        valueBox: valueBox,
+        maskBox: maskBox,
+      ),
+    );
   }
 
   for (var i = 0; i < lines.length; i++) {
@@ -65,6 +125,7 @@ List<DetectedField> classifyLines(List<TextLine> rawLines) {
 
     if (addressLabel != null) {
       var box = line.box;
+      var valueBox = _afterLabel(line) ?? line.box;
       var tail = text;
       for (var count = 0; count < 3 && i + 1 < lines.length; count++) {
         if (_pin.hasMatch(tail) ||
@@ -73,29 +134,42 @@ List<DetectedField> classifyLines(List<TextLine> rawLines) {
         final next = lines[++i];
         tail = next.text.trim();
         box = box.expandToInclude(next.box);
+        valueBox = valueBox.expandToInclude(next.box);
       }
-      add(FieldType.address, box);
+      add(FieldType.address, box, null, valueBox);
     } else if (nameLabel != null) {
       var box = line.box;
+      var valueBox = _afterLabel(line);
       if (text.substring(nameLabel.end).trim().isEmpty &&
           i + 1 < lines.length &&
           _candidateName.hasMatch(lines[i + 1].text.trim())) {
-        box = box.expandToInclude(lines[++i].box);
+        valueBox = lines[++i].box;
+        box = box.expandToInclude(valueBox);
       }
-      add(FieldType.name, box);
+      add(FieldType.name, box, null, valueBox);
       hasName = true;
     } else if (_dob.hasMatch(text)) {
       var box = line.box;
+      var valueBox = _afterLabel(line);
       if (!_date.hasMatch(text) &&
           i + 1 < lines.length &&
           _date.hasMatch(lines[i + 1].text.trim())) {
-        box = box.expandToInclude(lines[++i].box);
+        valueBox = lines[++i].box;
+        box = box.expandToInclude(valueBox);
       }
-      add(FieldType.dateOfBirth, box);
+      add(FieldType.dateOfBirth, box, null, valueBox);
     } else {
       final data = _classifyValue(text);
       if (data != null) {
-        add(data.$1, line.box, data.$2);
+        final boxes = _valueBoxes(line, data.$2);
+        final labelled = data.$2 == null ? _afterLabel(line) : null;
+        add(
+          data.$1,
+          line.box,
+          data.$2,
+          boxes?.value ?? labelled,
+          boxes?.hidden,
+        );
       } else if (_pin.hasMatch(text)) {
         add(FieldType.address, line.box);
       } else if (belowIdHeader && !hasName && _candidateName.hasMatch(text)) {
@@ -129,8 +203,7 @@ bool _addressContinuation(TextLine previous, TextLine next) {
       : null;
   if (account != null) return (FieldType.accountNumber, account.group(0));
   final aadhaar = _aadhaar.firstMatch(text);
-  if (aadhaar != null)
-    return (FieldType.aadhaar, aadhaar.group(0)?.replaceAll(RegExp(r'\s'), ''));
+  if (aadhaar != null) return (FieldType.aadhaar, aadhaar.group(0));
   final pan = _pan.firstMatch(text);
   if (pan != null) return (FieldType.pan, pan.group(0));
   final ifsc = _ifsc.firstMatch(text);
@@ -160,17 +233,38 @@ List<DetectedField> limitFields(Iterable<DetectedField> fields) {
       type: field.type,
       box: field.box,
       value: field.value,
+      valueBox: field.valueBox,
+      maskBox: field.maskBox,
     );
   }).toList();
 }
 
+final _panCardText = RegExp(
+  r'INCOME\s*TAX\s*DEPARTMENT|PERMANENT\s*ACCOUNT\s*NUMBER',
+  caseSensitive: false,
+);
+final _aadhaarCardText = RegExp(
+  r'AADHAAR|UNIQUE\s*IDENTIFICATION|आधार',
+  caseSensitive: false,
+);
+
+/// Guesses the document type on the device from headings and field types.
+/// Only the resulting type name is sent to the server, never the text.
 String guessDocumentType(List<DetectedField> fields) {
   final types = fields.map((field) => field.type).toSet();
   if (types.contains(FieldType.salary)) return 'payslip';
   if (types.contains(FieldType.ifsc) || types.contains(FieldType.balance)) {
     return 'bank_statement';
   }
-  if (types.contains(FieldType.aadhaar) || types.contains(FieldType.pan))
-    return 'id_card';
+  final text = fields
+      .where((field) => field.type == FieldType.other)
+      .map((field) => field.value ?? '')
+      .join(' ');
+  final hasAadhaar =
+      types.contains(FieldType.aadhaar) || _aadhaarCardText.hasMatch(text);
+  final hasPan = types.contains(FieldType.pan) || _panCardText.hasMatch(text);
+  if (hasAadhaar && hasPan) return 'id_card';
+  if (hasPan) return 'pan_card';
+  if (hasAadhaar) return 'aadhaar_card';
   return 'unknown';
 }

@@ -10,19 +10,29 @@ enum RedactionAction {
 }
 
 class Decision {
-  const Decision(this.id, this.action, this.reason, this.reasonLocal);
+  const Decision(
+    this.id,
+    this.action,
+    this.reason,
+    this.reasonLocal, [
+    this.visibleLast = 4,
+  ]);
 
   factory Decision.fromJson(Map<String, dynamic> json) => Decision(
     json['id'] as String,
     RedactionAction.values.byName(json['action'] as String),
     json['reason'] as String,
     json['reasonLocal'] as String,
+    ((json['visibleLast'] as num?)?.toInt() ?? 4).clamp(0, 4),
   );
 
   final String id;
   final RedactionAction action;
   final String reason;
   final String reasonLocal;
+
+  /// For [RedactionAction.mask]: trailing characters that stay visible.
+  final int visibleLast;
 }
 
 RedactionAction safeRecommendation(

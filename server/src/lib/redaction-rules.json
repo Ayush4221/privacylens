@@ -22,17 +22,25 @@
     "id_number_aadhaar": {
       "neverKeep": true,
       "downgradeTo": "mask",
-      "note": "Full Aadhaar numbers are never kept; changed to last 4 digits"
+      "note": "Full Aadhaar numbers are never kept; changed to last 4 digits",
+      "maxVisibleLast": 4
     },
     "account_number": {
       "neverKeep": true,
       "downgradeTo": "mask",
-      "note": "Full account numbers are never kept; changed to last 4 digits"
+      "note": "Full account numbers are never kept; changed to last 4 digits",
+      "maxVisibleLast": 4
     },
     "qr_code": {
       "neverKeep": true,
       "downgradeTo": "remove",
       "note": "The QR code encodes all details on the card, so it is always removed"
+    },
+    "id_number_pan": {
+      "neverKeep": false,
+      "downgradeTo": "mask",
+      "maxVisibleLast": 4,
+      "note": "PAN is a financial identifier; at most the last 4 characters are shown when masked"
     }
   },
   "presets": {
@@ -162,5 +170,11 @@
       },
       "required": {}
     }
+  },
+  "guidance": {
+    "dpdp": "DPDP Act 2023: collect and share only the personal data needed for the specified purpose (purpose limitation, data minimisation). DPDP Rules 2025 were notified in Nov 2025; most obligations apply from May 2027.",
+    "aadhaar": "UIDAI masked Aadhaar: first 8 digits hidden, last 4 visible. A full Aadhaar number is never needed to reference an ID.",
+    "pan": "No official masking standard exists for PAN; treated as a sensitive financial identifier. Show at most the last 4 characters, and only when the recipient needs to reference it.",
+    "visibleLast": "For a mask decision, visibleLast is how many trailing characters stay visible (0-4). 4 is the Aadhaar standard; 0 hides everything."
   }
 }

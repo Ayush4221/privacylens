@@ -50,7 +50,11 @@ class MlKitFieldDetector implements FieldDetector {
       final recognized = await reader.processImage(input);
       return classifyLines([
         for (final block in recognized.blocks)
-          for (final line in block.lines) TextLine(line.text, line.boundingBox),
+          for (final line in block.lines)
+            TextLine(line.text, line.boundingBox, [
+              for (final word in line.elements)
+                TextWord(word.text, word.boundingBox),
+            ]),
       ]);
     } finally {
       await reader.close();

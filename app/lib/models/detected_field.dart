@@ -36,12 +36,22 @@ class DetectedField {
     required this.type,
     required this.box,
     this.value,
+    this.valueBox,
+    this.maskBox,
   });
 
   final String id;
   final FieldType type;
   final Rect box;
   final String? value;
+
+  /// Just the value part of the line (label such as "Name:" excluded). Only
+  /// this part is blurred when the field is removed. Local only.
+  final Rect? valueBox;
+
+  /// The part to blur when masking (everything except the last 4 characters).
+  /// Null means it is estimated from [valueBox] and [value]. Local only.
+  final Rect? maskBox;
 
   /// Unclassified text that cannot carry a number or e-mail (local only).
   bool get isPlainText {

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fallback } from "../src/lib/fallback";
 import { createModelBudget, validateModelResponse, withDeadline } from "../src/lib/gemini";
 import { containsPossiblePersonalData } from "../src/lib/pii-gate";
-import { applyHardLimits, enforceRequired } from "../src/lib/rules";
+import { applyHardLimits, enforceRequired, fillMissing } from "../src/lib/rules";
 import { decideRequestSchema, type DecideRequest } from "../src/lib/schema";
 
 const request: DecideRequest = {
@@ -98,5 +98,29 @@ describe("required minimum for the recipient", () => {
   it("never lifts anything for a custom purpose", () => {
     const { decisions } = enforceRequired(overCautious, fields, "custom");
     expect(decisions.every((d) => d.action === "remove")).toBe(true);
+  });
+});
+
+describe("how much of a masked value stays visible", () => {
+  const fields = [
+    { id: "f1", type: "id_number_aadhaar" as const },
+    { id: "f2", type: "id_number_pan" as const },
+  ];
+  const mask = (id: string, visibleLast?: number) => ({
+    id, action: "mask" as const, reason: "x", reasonLocal: "x", visibleLast,
+  });
+
+  it("caps visibleLast at 4 for Aadhaar and PAN and notes the change", () => {
+    const wide = [mask("f1", 4), { ...mask("f2"), visibleLast: 4 }];
+    const { decisions, ruleNotes } = applyHardLimits(
+      [{ ...wide[0], visibleLast: 4 }, wide[1]], fields,
+    );
+    expect(decisions.map((d) => d.visibleLast)).toEqual([4, 4]);
+    expect(ruleNotes).toEqual([]);
+  });
+
+  it("fills a missing visibleLast with 4 and keeps smaller values", () => {
+    const filled = fillMissing([mask("f1", 2), mask("f2")], fields, "hotel_checkin");
+    expect(filled.map((d) => d.visibleLast)).toEqual([2, 4]);
   });
 });

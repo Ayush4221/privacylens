@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const documentTypes = ["id_card", "bank_statement", "payslip", "unknown"] as const;
+export const documentTypes = ["id_card", "aadhaar_card", "pan_card", "bank_statement", "payslip", "unknown"] as const;
 export const presets = ["hotel_checkin", "rental_agreement", "loan_application", "job_joining", "custom"] as const;
 export const languages = ["en", "mr", "hi"] as const;
 export const fieldTypes = [
@@ -36,6 +36,8 @@ export const decisionSchema = z.strictObject({
   action: z.enum(actions),
   reason: z.string().trim().min(1).max(240),
   reasonLocal: z.string().trim().min(1).max(240),
+  // For `mask`: how many trailing characters stay visible (0-4, default 4).
+  visibleLast: z.number().int().min(0).max(4).optional(),
 });
 export const modelResponseSchema = z.strictObject({
   decisions: z.array(decisionSchema).max(40),
