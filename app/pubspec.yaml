@@ -1,0 +1,29 @@
+name: privacylens
+description: Create a purpose-limited, watermarked copy of a document on your device.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.10.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  gal: ^3.0.1
+  google_mlkit_barcode_scanning: ^1.0.3
+  google_mlkit_face_detection: ^1.0.3
+  google_mlkit_text_recognition: ^1.0.3
+  http: ^1.6.0
+  image: ^4.10.1
+  image_picker: ^1.2.4
+  share_plus: ^13.3.1
+  web: ^1.1.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/samples/
