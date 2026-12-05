@@ -62,12 +62,18 @@ void main() {
       box: Rect.fromLTWH(0, 0, 20, 20),
       value: 'SYNTHETIC',
     );
-    final payload = jsonDecode(
-      DecisionApi.encode(
-        const Purpose(Recipient.hotel, DecisionLanguage.english, 'LOCAL_ONLY'),
-        [field],
-      ),
-    ) as Map<String, dynamic>;
+    final payload =
+        jsonDecode(
+              DecisionApi.encode(
+                const Purpose(
+                  Recipient.hotel,
+                  DecisionLanguage.english,
+                  'LOCAL_ONLY',
+                ),
+                [field],
+              ),
+            )
+            as Map<String, dynamic>;
     expect((payload['purpose'] as Map)['customText'], isNull);
     expect(payload['fields'], [
       {'id': 'f1', 'type': 'name'},
@@ -83,45 +89,48 @@ void main() {
     await expectLater(DocumentImage.prepare(overwide), throwsFormatException);
   });
 
-  test('remove and no-value mask blur the region so text is unreadable', () async {
-    final source = img.Image(width: 360, height: 120);
-    img.fill(source, color: img.ColorRgb8(255, 255, 255));
-    // High-contrast stripes stand in for text inside both boxes.
-    for (var x = 10; x < 140; x++) {
-      if (x % 4 < 2) {
-        for (var y = 10; y < 50; y++) {
-          source.setPixelRgb(x, y, 0, 0, 0);
+  test(
+    'remove and no-value mask blur the region so text is unreadable',
+    () async {
+      final source = img.Image(width: 360, height: 120);
+      img.fill(source, color: img.ColorRgb8(255, 255, 255));
+      // High-contrast stripes stand in for text inside both boxes.
+      for (var x = 10; x < 140; x++) {
+        if (x % 4 < 2) {
+          for (var y = 10; y < 50; y++) {
+            source.setPixelRgb(x, y, 0, 0, 0);
+          }
         }
       }
-    }
-    final document = await DocumentImage.prepare(img.encodePng(source));
-    const fields = [
-      DetectedField(
-        id: 'f1',
-        type: FieldType.qrCode,
-        box: Rect.fromLTWH(10, 10, 60, 40),
-      ),
-      DetectedField(
-        id: 'f2',
-        type: FieldType.other,
-        box: Rect.fromLTWH(80, 10, 60, 40),
-      ),
-    ];
-    final output = await redact(
-      RedactionTask(document, fields, const {
-        'f1': RedactionAction.remove,
-        'f2': RedactionAction.mask,
-      }, 'For custom use only'),
-    );
-    final png = img.decodePng(output)!;
-    for (final x0 in [10, 80]) {
-      final values = [
-        for (var x = x0 + 5; x < x0 + 55; x++) png.getPixel(x, 30).r.toInt(),
+      final document = await DocumentImage.prepare(img.encodePng(source));
+      const fields = [
+        DetectedField(
+          id: 'f1',
+          type: FieldType.qrCode,
+          box: Rect.fromLTWH(10, 10, 60, 40),
+        ),
+        DetectedField(
+          id: 'f2',
+          type: FieldType.other,
+          box: Rect.fromLTWH(80, 10, 60, 40),
+        ),
       ];
-      final spread = values.reduce(math.max) - values.reduce(math.min);
-      expect(spread, lessThan(60), reason: 'stripes must be blurred away');
-    }
-    expect(png.getPixel(300, 20).r, 255);
-    expect(png.height, greaterThan(source.height));
-  });
+      final output = await redact(
+        RedactionTask(document, fields, const {
+          'f1': RedactionAction.remove,
+          'f2': RedactionAction.mask,
+        }, 'For custom use only'),
+      );
+      final png = img.decodePng(output)!;
+      for (final x0 in [10, 80]) {
+        final values = [
+          for (var x = x0 + 5; x < x0 + 55; x++) png.getPixel(x, 30).r.toInt(),
+        ];
+        final spread = values.reduce(math.max) - values.reduce(math.min);
+        expect(spread, lessThan(60), reason: 'stripes must be blurred away');
+      }
+      expect(png.getPixel(300, 20).r, 255);
+      expect(png.height, greaterThan(source.height));
+    },
+  );
 }

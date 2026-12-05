@@ -2,7 +2,7 @@ import { Router } from "express";
 import { fallback, summarize } from "../lib/fallback";
 import { askGemini } from "../lib/gemini";
 import { containsPossiblePersonalData } from "../lib/pii-gate";
-import { applyHardLimits, fillMissing, presetLabel } from "../lib/rules";
+import { applyHardLimits, enforceRequired, fillMissing, presetLabel } from "../lib/rules";
 import { decideRequestSchema, type DecideResponse } from "../lib/schema";
 
 export const decideRouter = Router();
@@ -38,7 +38,10 @@ decideRouter.post("/decide", async (req, res) => {
 
   const preset = request.purpose.preset;
   const filled = fillMissing(recommendation.decisions, request.fields, preset, request.language);
-  const { decisions, ruleNotes } = applyHardLimits(filled, request.fields, request.language);
+  const required = enforceRequired(filled, request.fields, preset, request.language);
+  const limited = applyHardLimits(required.decisions, request.fields, request.language);
+  const decisions = limited.decisions;
+  const ruleNotes = [...required.ruleNotes, ...limited.ruleNotes];
   const modelIds = new Set(recommendation.decisions.map(({ id }) => id));
   const complete = modelIds.size === recommendation.decisions.length
     && modelIds.size === filled.length && filled.every(({ id }) => modelIds.has(id));

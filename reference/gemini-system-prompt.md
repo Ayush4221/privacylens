@@ -1,4 +1,4 @@
-# Gemini system prompt (used by `server/lib/gemini.ts`)
+# Gemini system prompt (used by `server/src/lib/gemini.ts`)
 
 Use as `config.systemInstruction`. The user turn is the JSON request body (already validated and PII-gated). Use `responseMimeType: "application/json"` and the response schema below.
 
@@ -17,7 +17,10 @@ For each field, decide:
 - `mask`: the recipient needs to reference it, but not the full value (only the last 4 characters will be shown)
 - `remove`: the recipient does not need it for this purpose
 
+- `recipientBaseline` (preset recipients only): `defaults` = recommended action per field type, `required` = minimum visibility the recipient needs.
+
 Principles:
+0. Purpose first. Never hide a field in `recipientBaseline.required` (a hotel must see name, photo, address and the last 4 Aadhaar digits as `mask`). Start from `defaults`; deviate only with a clear reason.
 1. Minimise. When in doubt, choose `mask` or `remove`. Share the least that still lets the purpose succeed.
 2. Never choose `keep` for a full Aadhaar number, a bank account number or a QR code.
 3. Reasons are one short sentence (≤ 12 words), plain language, no legal claims, no jargon.

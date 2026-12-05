@@ -58,7 +58,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
   RedactionAction _selected(DetectedField field) =>
       _overrides[field.id] ??
-      safeRecommendation(field.type, _recommendation(field.id)?.action);
+      safeRecommendation(
+        field.type,
+        _recommendation(field.id)?.action,
+        plainText: field.isPlainText,
+      );
 
   RedactionAction _effective(DetectedField field) {
     final action = _selected(field);
@@ -206,6 +210,74 @@ class _ReviewScreenState extends State<ReviewScreen> {
     ),
   );
 
+  /// Renders the safe copy exactly as it would be saved and shows it in a
+  /// dialog, without leaving the review step.
+  Future<void> _previewCopy() async {
+    setState(() => _exporting = true);
+    try {
+      final bytes = await redact(
+        RedactionTask(
+          widget.document,
+          [..._fields],
+          {for (final field in _fields) field.id: _effective(field)},
+          _response?.watermark ?? _localWatermark(widget.purpose.recipient),
+        ),
+      );
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Dialog(
+          insetPadding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Safe copy preview',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Close',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => Navigator.pop(dialogContext),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: InteractiveViewer(
+                  maxScale: 5,
+                  child: Image.memory(
+                    bytes,
+                    fit: BoxFit.contain,
+                    semanticLabel: 'Safe copy preview',
+                  ),
+                ),
+              ),
+              const Padding(
+                padding: EdgeInsets.all(10),
+                child: Text('Pinch or scroll to zoom. Nothing is saved yet.'),
+              ),
+            ],
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not build the preview.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   Future<void> _createCopy() async {
     setState(() => _exporting = true);
     final watermark =
@@ -290,6 +362,13 @@ class _ReviewScreenState extends State<ReviewScreen> {
                         Text(
                           'Document preview',
                           style: theme.textTheme.titleMedium,
+                        ),
+                        IconButton.outlined(
+                          tooltip: 'Preview safe copy',
+                          onPressed: _busy || _drawing || _fields.isEmpty
+                              ? null
+                              : _previewCopy,
+                          icon: const Icon(Icons.visibility_outlined),
                         ),
                         OutlinedButton.icon(
                           onPressed:

@@ -1,67 +1,166 @@
 {
   "version": 1,
-  "notes": "Defaults and hard limits for the rules check. Gemini proposes; these rules adjust. Presets are sensible defaults, not legal advice; the user can override any field on the review screen.",
+  "notes": "Defaults and hard limits for the rules check. Gemini proposes; these rules adjust. Presets are sensible defaults, not legal advice; the user can override any field on the review screen. 'required' is the minimum visibility a recipient needs for a field (remove < mask < keep). The rules layer raises any weaker Gemini decision to it, so the model cannot hide what the recipient must see.",
   "fieldTypes": [
-    "name", "date_of_birth", "gender", "id_number_aadhaar", "id_number_pan",
-    "address", "phone", "email", "account_number", "ifsc", "balance_amount",
-    "salary_amount", "photo", "qr_code", "other_text"
+    "name",
+    "date_of_birth",
+    "gender",
+    "id_number_aadhaar",
+    "id_number_pan",
+    "address",
+    "phone",
+    "email",
+    "account_number",
+    "ifsc",
+    "balance_amount",
+    "salary_amount",
+    "photo",
+    "qr_code",
+    "other_text"
   ],
   "hardLimits": {
-    "id_number_aadhaar": { "neverKeep": true, "downgradeTo": "mask", "note": "Full Aadhaar numbers are never kept; changed to last 4 digits" },
-    "account_number": { "neverKeep": true, "downgradeTo": "mask", "note": "Full account numbers are never kept; changed to last 4 digits" },
-    "qr_code": { "neverKeep": true, "downgradeTo": "remove", "note": "The QR code encodes all details on the card, so it is always removed" }
+    "id_number_aadhaar": {
+      "neverKeep": true,
+      "downgradeTo": "mask",
+      "note": "Full Aadhaar numbers are never kept; changed to last 4 digits"
+    },
+    "account_number": {
+      "neverKeep": true,
+      "downgradeTo": "mask",
+      "note": "Full account numbers are never kept; changed to last 4 digits"
+    },
+    "qr_code": {
+      "neverKeep": true,
+      "downgradeTo": "remove",
+      "note": "The QR code encodes all details on the card, so it is always removed"
+    }
   },
   "presets": {
     "hotel_checkin": {
       "label": "Hotel check-in",
       "defaults": {
-        "name": "keep", "photo": "keep", "address": "keep",
-        "id_number_aadhaar": "mask", "id_number_pan": "mask",
-        "date_of_birth": "remove", "gender": "remove", "qr_code": "remove",
-        "phone": "keep", "email": "remove", "account_number": "remove",
-        "ifsc": "remove", "balance_amount": "remove", "salary_amount": "remove",
+        "name": "keep",
+        "photo": "keep",
+        "address": "keep",
+        "id_number_aadhaar": "mask",
+        "id_number_pan": "mask",
+        "date_of_birth": "remove",
+        "gender": "remove",
+        "qr_code": "remove",
+        "phone": "keep",
+        "email": "remove",
+        "account_number": "remove",
+        "ifsc": "remove",
+        "balance_amount": "remove",
+        "salary_amount": "remove",
         "other_text": "keep"
+      },
+      "required": {
+        "name": "keep",
+        "photo": "keep",
+        "address": "keep",
+        "id_number_aadhaar": "mask"
       }
     },
     "rental_agreement": {
       "label": "Rental agreement",
       "defaults": {
-        "name": "keep", "photo": "keep", "address": "keep", "date_of_birth": "keep",
-        "id_number_aadhaar": "mask", "id_number_pan": "mask",
-        "gender": "remove", "qr_code": "remove", "phone": "keep", "email": "keep",
-        "account_number": "remove", "ifsc": "remove", "balance_amount": "remove",
-        "salary_amount": "remove", "other_text": "keep"
+        "name": "keep",
+        "photo": "keep",
+        "address": "keep",
+        "date_of_birth": "keep",
+        "id_number_aadhaar": "mask",
+        "id_number_pan": "mask",
+        "gender": "remove",
+        "qr_code": "remove",
+        "phone": "keep",
+        "email": "keep",
+        "account_number": "remove",
+        "ifsc": "remove",
+        "balance_amount": "remove",
+        "salary_amount": "remove",
+        "other_text": "keep"
+      },
+      "required": {
+        "name": "keep",
+        "photo": "keep",
+        "address": "keep",
+        "id_number_aadhaar": "mask"
       }
     },
     "loan_application": {
       "label": "Loan application",
       "defaults": {
-        "name": "keep", "photo": "keep", "address": "keep", "date_of_birth": "keep",
-        "id_number_aadhaar": "mask", "id_number_pan": "keep",
-        "gender": "keep", "qr_code": "remove", "phone": "keep", "email": "keep",
-        "account_number": "mask", "ifsc": "keep", "balance_amount": "keep",
-        "salary_amount": "keep", "other_text": "keep"
+        "name": "keep",
+        "photo": "keep",
+        "address": "keep",
+        "date_of_birth": "keep",
+        "id_number_aadhaar": "mask",
+        "id_number_pan": "keep",
+        "gender": "keep",
+        "qr_code": "remove",
+        "phone": "keep",
+        "email": "keep",
+        "account_number": "mask",
+        "ifsc": "keep",
+        "balance_amount": "keep",
+        "salary_amount": "keep",
+        "other_text": "keep"
+      },
+      "required": {
+        "name": "keep",
+        "date_of_birth": "keep",
+        "address": "keep",
+        "id_number_pan": "keep"
       }
     },
     "job_joining": {
       "label": "Job joining (HR)",
       "defaults": {
-        "name": "keep", "photo": "keep", "address": "keep", "date_of_birth": "keep",
-        "id_number_aadhaar": "mask", "id_number_pan": "keep",
-        "gender": "keep", "qr_code": "remove", "phone": "keep", "email": "keep",
-        "account_number": "mask", "ifsc": "keep", "balance_amount": "remove",
-        "salary_amount": "remove", "other_text": "keep"
+        "name": "keep",
+        "photo": "keep",
+        "address": "keep",
+        "date_of_birth": "keep",
+        "id_number_aadhaar": "mask",
+        "id_number_pan": "keep",
+        "gender": "keep",
+        "qr_code": "remove",
+        "phone": "keep",
+        "email": "keep",
+        "account_number": "mask",
+        "ifsc": "keep",
+        "balance_amount": "remove",
+        "salary_amount": "remove",
+        "other_text": "keep"
+      },
+      "required": {
+        "name": "keep",
+        "photo": "keep",
+        "date_of_birth": "keep",
+        "address": "keep",
+        "id_number_pan": "keep"
       }
     },
     "custom": {
       "label": "Custom",
       "defaults": {
-        "name": "keep", "photo": "remove", "address": "remove", "date_of_birth": "remove",
-        "id_number_aadhaar": "mask", "id_number_pan": "mask",
-        "gender": "remove", "qr_code": "remove", "phone": "remove", "email": "remove",
-        "account_number": "remove", "ifsc": "remove", "balance_amount": "remove",
-        "salary_amount": "remove", "other_text": "keep"
-      }
+        "name": "keep",
+        "photo": "remove",
+        "address": "remove",
+        "date_of_birth": "remove",
+        "id_number_aadhaar": "mask",
+        "id_number_pan": "mask",
+        "gender": "remove",
+        "qr_code": "remove",
+        "phone": "remove",
+        "email": "remove",
+        "account_number": "remove",
+        "ifsc": "remove",
+        "balance_amount": "remove",
+        "salary_amount": "remove",
+        "other_text": "keep"
+      },
+      "required": {}
     }
   }
 }

@@ -1,5 +1,6 @@
 import { actions, modelResponseSchema, type DecideRequest, type ModelResponse } from "./schema";
 import { containsPossiblePersonalData } from "./pii-gate";
+import { baselineFor } from "./rules";
 
 const systemInstruction = [
   "You are PrivacyLens, a data-minimisation advisor for people in India who are about to share a document.",
@@ -15,8 +16,11 @@ const systemInstruction = [
   "- `mask`: the recipient needs to reference it, but not the full value (only the last 4 characters will be shown)",
   "- `remove`: the recipient does not need it for this purpose",
   "",
+  "- `recipientBaseline`: for a preset recipient, `defaults` is the recommended action per field type and `required` is the minimum visibility the recipient needs to accept the document.",
+  "",
   "Principles:",
-  "1. Minimise. When in doubt, choose `mask` or `remove`. Share the least that still lets the purpose succeed.",
+  "0. Purpose first. Minimise only what the recipient does not need. Never hide a field in `recipientBaseline.required`: a hotel must see name, photo and address to verify the guest, and the last 4 Aadhaar digits (`mask`). Start from `recipientBaseline.defaults`; deviate only with a clear reason.",
+  "1. Minimise. When in doubt about a field the recipient may not need, choose `mask` or `remove`. Share the least that still lets the purpose succeed.",
   "2. Never choose `keep` for a full Aadhaar number, a bank account number or a QR code.",
   "3. Reasons are one short sentence (≤ 12 words), plain language, no legal claims, no jargon.",
   "4. `reasonLocal` is the same reason in the requested language (Marathi in Devanagari for `mr`, Hindi in Devanagari for `hi`, English for `en`).",
@@ -82,7 +86,11 @@ export async function askGemini(request: DecideRequest): Promise<ModelResponse> 
     const response = await withDeadline(
       ai.models.generateContent({
         model,
-        contents: JSON.stringify(request),
+        contents: JSON.stringify(
+          request.purpose.preset === "custom"
+            ? request
+            : { ...request, recipientBaseline: baselineFor(request.purpose.preset) },
+        ),
         config: {
           abortSignal: controller.signal,
           systemInstruction,

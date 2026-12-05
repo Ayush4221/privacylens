@@ -1,3 +1,6 @@
+// Local dev: load server/.env (does not override real environment variables).
+try { process.loadEnvFile(path.resolve(__dirname, "../.env")); } catch { /* no .env file */ }
+
 import express, { type ErrorRequestHandler } from "express";
 import path from "node:path";
 import { performance } from "node:perf_hooks";

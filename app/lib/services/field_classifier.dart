@@ -102,7 +102,7 @@ List<DetectedField> classifyLines(List<TextLine> rawLines) {
         add(FieldType.name, line.box);
         hasName = true;
       } else {
-        add(FieldType.other, line.box);
+        add(FieldType.other, line.box, text);
       }
     }
     if (_idHeader.hasMatch(text)) belowIdHeader = true;

@@ -1,11 +1,17 @@
 import rules from "./redaction-rules.json";
 import type { Action, Decision, Field, FieldType, Language, Preset } from "./schema";
 
+type PresetRules = {
+  label: string;
+  defaults: Record<FieldType, Action>;
+  required: Partial<Record<FieldType, Action>>;
+};
+
 const ruleData: {
-  presets: Record<Preset, { label: string; defaults: Record<FieldType, Action> }>;
+  presets: Record<Preset, PresetRules>;
   hardLimits: Partial<Record<FieldType, { neverKeep: boolean; downgradeTo: Action; note: string }>>;
 } = {
-  presets: rules.presets as Record<Preset, { label: string; defaults: Record<FieldType, Action> }>,
+  presets: rules.presets as Record<Preset, PresetRules>,
   hardLimits: rules.hardLimits as Partial<Record<FieldType, { neverKeep: boolean; downgradeTo: Action; note: string }>>,
 };
 
@@ -73,6 +79,35 @@ export function applyHardLimits(decisions: Decision[], fields: Field[], language
   });
   return { decisions: finalDecisions, ruleNotes };
 }
+
+const visibility: Record<Action, number> = { remove: 0, mask: 1, keep: 2 };
+
+/**
+ * Raises any decision weaker than the preset's required minimum (e.g. a hotel
+ * must see name, photo, address and the last 4 Aadhaar digits). Hard limits
+ * run afterwards, so a full Aadhaar number is still never kept.
+ */
+export function enforceRequired(
+  decisions: Decision[], fields: Field[], preset: Preset, language: Language = "en",
+) {
+  const required = ruleData.presets[preset].required;
+  const fieldById = new Map(fields.map((field) => [field.id, field]));
+  const ruleNotes: { id: string; note: string }[] = [];
+  const label = ruleData.presets[preset].label;
+  const adjusted = decisions.map((decision) => {
+    const field = fieldById.get(decision.id);
+    const minimum = field && required[field.type];
+    if (!field || !minimum || visibility[decision.action] >= visibility[minimum]) return decision;
+    ruleNotes.push({ id: field.id, note: label + " needs this field, so it was not hidden further" });
+    return reasonFor(field, minimum, language);
+  });
+  return { decisions: adjusted, ruleNotes };
+}
+
+export const baselineFor = (preset: Preset) => ({
+  defaults: ruleData.presets[preset].defaults,
+  required: ruleData.presets[preset].required,
+});
 
 export const presetLabel = (preset: Preset) => (
   preset === "custom" ? "custom use" : ruleData.presets[preset].label.toLowerCase()

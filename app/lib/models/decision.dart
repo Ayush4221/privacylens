@@ -25,9 +25,18 @@ class Decision {
   final String reasonLocal;
 }
 
-RedactionAction safeRecommendation(FieldType type, RedactionAction? action) {
-  if (type == FieldType.qrCode || type == FieldType.other || action == null) {
-    return RedactionAction.remove;
+RedactionAction safeRecommendation(
+  FieldType type,
+  RedactionAction? action, {
+  bool plainText = false,
+}) {
+  if (type == FieldType.qrCode || action == null) return RedactionAction.remove;
+  if (type == FieldType.other) {
+    // Unlabelled text (headings, captions) can only stay visible when it holds
+    // no digits or e-mail and the recommendation says keep.
+    return plainText && action == RedactionAction.keep
+        ? RedactionAction.keep
+        : RedactionAction.remove;
   }
   if (action == RedactionAction.keep && type.requiresKeepConfirmation) {
     return RedactionAction.mask;

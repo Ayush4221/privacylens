@@ -43,5 +43,14 @@ class DetectedField {
   final Rect box;
   final String? value;
 
+  /// Unclassified text that cannot carry a number or e-mail (local only).
+  bool get isPlainText {
+    final text = value;
+    return type == FieldType.other &&
+        text != null &&
+        !RegExp(r'\d{3}').hasMatch(text) &&
+        !text.contains('@');
+  }
+
   Map<String, String> toJson() => {'id': id, 'type': type.code};
 }

@@ -57,22 +57,20 @@ Uint8List _render(RedactionTask task) {
     image.width.toDouble(),
     image.height.toDouble(),
   );
-  final regions = <({Rect box, String? maskedText})>[];
+  final regions = <({Rect box, Rect core, String? suffix})>[];
   for (final field in task.fields) {
     final action = task.actions[field.id] ?? RedactionAction.remove;
     if (action == RedactionAction.keep) continue;
     final suffix = action == RedactionAction.mask ? maskSuffix(field) : null;
-    final box = Rect.fromLTRB(
+    final core = Rect.fromLTRB(
       field.box.left * image.width / task.document.width + offset,
       field.box.top * image.height / task.document.height,
       field.box.right * image.width / task.document.width + offset,
       field.box.bottom * image.height / task.document.height,
-    ).inflate(4).intersect(bounds);
+    );
+    final box = core.inflate(4).intersect(bounds);
     if (!box.isEmpty) {
-      regions.add((
-        box: box,
-        maskedText: suffix == null ? null : 'XXXX XXXX $suffix',
-      ));
+      regions.add((box: box, core: core, suffix: suffix));
     }
   }
 
@@ -81,21 +79,30 @@ Uint8List _render(RedactionTask task) {
     _blurRegion(canvas, region.box);
   }
   // Masked fields keep a readable last-4 label on a dark plate over the blur.
-  for (final region in regions.where((entry) => entry.maskedText != null)) {
+  for (final region in regions.where((entry) => entry.suffix != null)) {
+    // Only skip the label when another redacted field truly overlaps this one.
+    // Neighbouring lines that merely touch after padding must not hide the
+    // last 4 digits.
     if (regions.any(
-      (other) => other.box != region.box && other.box.overlaps(region.box),
+      (other) => other.core != region.core && other.core.overlaps(region.core),
     )) {
       continue;
     }
-    final label = region.maskedText!;
-    final textFont =
-        region.box.height >= img.arial24.lineHeight + 4 &&
-            region.box.width >= _textWidth(label, img.arial24) + 8
-        ? img.arial24
-        : img.arial14;
-    if (region.box.height < textFont.lineHeight + 2 ||
-        region.box.width < _textWidth(label, textFont) + 8)
-      continue;
+    final suffix = region.suffix!;
+    String? label;
+    img.BitmapFont? textFont;
+    for (final candidate in ['XXXX XXXX $suffix', 'XXXX $suffix', suffix]) {
+      for (final font in [img.arial24, img.arial14]) {
+        if (region.box.height >= font.lineHeight + 2 &&
+            region.box.width >= _textWidth(candidate, font) + 8) {
+          label = candidate;
+          textFont = font;
+          break;
+        }
+      }
+      if (label != null) break;
+    }
+    if (label == null || textFont == null) continue;
     _fillRegion(
       canvas,
       Rect.fromLTWH(
