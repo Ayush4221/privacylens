@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+// Use the SDK's bundled Material API for compatibility with older Flutter SDKs.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../models/decision.dart';
