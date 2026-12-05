@@ -78,57 +78,62 @@ class _ResultScreenState extends State<ResultScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: Workspace.appBar(),
     body: Workspace(
-      child: WorkspaceColumns(
-        preview: Panel(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Image.memory(
-              widget.bytes,
-              fit: BoxFit.contain,
-              semanticLabel: 'Watermarked safe copy',
-            ),
-          ),
-        ),
-        controls: Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Your safe copy',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 10),
-              Text(widget.watermark),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                onPressed: _exporting
-                    ? null
-                    : () => _export(context, share: false),
-                icon: const Icon(Icons.download_outlined),
-                label: Text(kIsWeb ? 'Download PNG' : 'Save to gallery'),
-              ),
-              const SizedBox(height: 10),
-              Builder(
-                builder: (context) => OutlinedButton.icon(
-                  onPressed: _exporting
-                      ? null
-                      : () => _export(context, share: true),
-                  icon: const Icon(Icons.share_outlined),
-                  label: const Text('Share PNG'),
+      child: Column(
+        children: [
+          const StepHeader(current: 3),
+          WorkspaceColumns(
+            preview: Panel(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.memory(
+                  widget.bytes,
+                  fit: BoxFit.contain,
+                  semanticLabel: 'Watermarked safe copy',
                 ),
               ),
-              const SizedBox(height: 10),
-              TextButton(
-                onPressed: _exporting
-                    ? null
-                    : () =>
-                          Navigator.of(context)
-                              .popUntil((route) => route.isFirst),
-                child: const Text('Try another recipient'),
+            ),
+            controls: Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Your safe copy',
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(widget.watermark),
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: _exporting
+                        ? null
+                        : () => _export(context, share: false),
+                    icon: const Icon(Icons.download_outlined),
+                    label: Text(kIsWeb ? 'Download PNG' : 'Save to gallery'),
+                  ),
+                  const SizedBox(height: 10),
+                  Builder(
+                    builder: (context) => OutlinedButton.icon(
+                      onPressed: _exporting
+                          ? null
+                          : () => _export(context, share: true),
+                      icon: const Icon(Icons.share_outlined),
+                      label: const Text('Share PNG'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: _exporting
+                        ? null
+                        : () => Navigator.of(
+                            context,
+                          ).popUntil((route) => route.isFirst),
+                    child: const Text('Try another recipient'),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     ),
   );

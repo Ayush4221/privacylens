@@ -22,8 +22,9 @@ FieldDetector createFieldDetector() => WebFieldDetector();
 class WebFieldDetector implements FieldDetector {
   @override
   Future<List<DetectedField>> detect(String path, Uint8List bytes) async {
-    final recognized = await _recognize(bytes.toJS).toDart
-        .timeout(const Duration(seconds: 22));
+    final recognized = await _recognize(
+      bytes.toJS,
+    ).toDart.timeout(const Duration(seconds: 22));
     return limitFields(
       classifyLines([
         for (final line in recognized.toDart)

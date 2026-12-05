@@ -9,6 +9,7 @@ import '../models/detected_field.dart';
 import '../models/purpose.dart';
 import '../services/decision_api.dart';
 import '../services/document_image.dart';
+import '../services/recipient_requirements.dart';
 import '../services/redactor.dart';
 import '../widgets/document_canvas.dart';
 import '../widgets/workspace.dart';
@@ -42,6 +43,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
   bool _editing = false;
   bool _exporting = false;
   bool _needsAdvice = true;
+  int _page = 0;
 
   bool get _busy => _loading || _editing || _exporting;
 
@@ -211,7 +213,8 @@ class _ReviewScreenState extends State<ReviewScreen> {
     try {
       final reviewed = await _confirm(
         title: 'Check the entire document',
-        message: 'Make sure every area that should stay private is covered. Confirm only after checking the preview.',
+        message:
+            'Make sure every area that should stay private is covered. Confirm only after checking the preview.',
         action: 'I checked the document',
       );
       if (!mounted || !reviewed) return;
@@ -261,6 +264,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const StepHeader(current: 2),
             Text(
               'Review what will be shared',
               style: theme.textTheme.headlineMedium,
@@ -380,23 +384,29 @@ class _ReviewScreenState extends State<ReviewScreen> {
                           ),
                         ),
                       ),
-                    for (final field in _fields)
-                      _FieldRow(
-                        key: ValueKey(field.id),
-                        field: field,
-                        action: _selected(field),
-                        effective: _effective(field),
-                        decision: _recommendation(field.id),
-                        ruleNote: _recommendation(field.id) == null
+                    _RecipientCheck(
+                      recipient: widget.purpose.recipient,
+                      results: checkRecipient(
+                        widget.purpose.recipient,
+                        _fields,
+                        _effective,
+                      ),
+                    ),
+                    if (_fields.isNotEmpty)
+                      _FieldTable(
+                        fields: _fields,
+                        page: _page,
+                        onPage: (page) => setState(() => _page = page),
+                        selected: _selected,
+                        effective: _effective,
+                        decision: (f) => _recommendation(f.id),
+                        ruleNote: (f) => _recommendation(f.id) == null
                             ? null
-                            : response?.ruleNotes[field.id],
-                        onCycle: _busy || _drawing ? null : () => _cycle(field),
-                        onEdit: _busy || _drawing
-                            ? null
-                            : () => _changeType(field),
-                        onDelete: _busy || _drawing
-                            ? null
-                            : () => _deleteBox(field),
+                            : response?.ruleNotes[f.id],
+                        enabled: !(_busy || _drawing),
+                        onCycle: _cycle,
+                        onEdit: _changeType,
+                        onDelete: _deleteBox,
                       ),
                     if (response != null && !hasChanges) ...[
                       const SizedBox(height: 10),
@@ -468,97 +478,6 @@ class _ActionLabel extends StatelessWidget {
   }
 }
 
-class _FieldRow extends StatelessWidget {
-  const _FieldRow({
-    required this.field,
-    required this.action,
-    required this.effective,
-    required this.decision,
-    required this.ruleNote,
-    required this.onCycle,
-    required this.onEdit,
-    required this.onDelete,
-    super.key,
-  });
-  final DetectedField field;
-  final RedactionAction action;
-  final RedactionAction effective;
-  final Decision? decision;
-  final String? ruleNote;
-  final VoidCallback? onCycle;
-  final VoidCallback? onEdit;
-  final VoidCallback? onDelete;
-
-  @override
-  Widget build(BuildContext context) {
-    final suggested = decision;
-    final note = ruleNote;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Divider(height: 22),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                field.type.label,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-            ),
-            TextButton(
-              onPressed: onCycle,
-              style: TextButton.styleFrom(
-                foregroundColor: actionColor(effective),
-              ),
-              child: Text(action.label),
-            ),
-            PopupMenuButton<bool>(
-              tooltip: 'Edit ' + field.type.label + ' box',
-              enabled: onEdit != null,
-              onSelected: (edit) {
-                if (edit) {
-                  onEdit?.call();
-                } else {
-                  onDelete?.call();
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: true, child: Text('Change field type')),
-                PopupMenuItem(value: false, child: Text('Delete box')),
-              ],
-            ),
-          ],
-        ),
-        if (suggested != null) ...[
-          Text(suggested.reasonLocal),
-          if (suggested.reasonLocal != suggested.reason)
-            Text(
-              suggested.reason,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          if (action != suggested.action)
-            Text(
-              'Suggested action: ' + suggested.action.label,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-        ],
-        if (note != null)
-          Tooltip(
-            message: note,
-            child: const Chip(
-              avatar: Icon(Icons.shield_outlined, size: 16),
-              label: Text('Adjusted by safety rule'),
-            ),
-          ),
-        if (effective != action)
-          const Text(
-            'This box will be fully covered because there is no maskable value.',
-          ),
-      ],
-    );
-  }
-}
-
 String _localWatermark(Recipient recipient) {
   const months = [
     'Jan',
@@ -583,4 +502,218 @@ String _localWatermark(Recipient recipient) {
   return 'For $label only — $day $month ' +
       ist.year.toString() +
       ' — Not valid for other use';
+}
+
+class _RecipientCheck extends StatelessWidget {
+  const _RecipientCheck({required this.recipient, required this.results});
+  final Recipient recipient;
+  final List<CheckResult> results;
+
+  @override
+  Widget build(BuildContext context) {
+    if (results.isEmpty) return const SizedBox.shrink();
+    final failing = results.where((r) => !r.passes).toList();
+    final good = failing.isEmpty;
+    final color = good ? const Color(0xff18774c) : const Color(0xffb3222d);
+    return Container(
+      margin: const EdgeInsets.only(top: 12, bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                good ? Icons.verified_outlined : Icons.warning_amber_rounded,
+                color: color,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  good
+                      ? '${recipient.label}: has what it needs'
+                      : '${recipient.label}: ${failing.length} needed item(s) will be missing',
+                  style: TextStyle(color: color, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (final r in results)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    r.passes ? Icons.check_circle : Icons.cancel,
+                    size: 16,
+                    color: r.passes
+                        ? const Color(0xff18774c)
+                        : const Color(0xffb3222d),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      '${r.requirement.label}: ${r.detail}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+const _pageSize = 5;
+
+/// One table for all decisions, five rows per page.
+class _FieldTable extends StatelessWidget {
+  const _FieldTable({
+    required this.fields,
+    required this.page,
+    required this.onPage,
+    required this.selected,
+    required this.effective,
+    required this.decision,
+    required this.ruleNote,
+    required this.enabled,
+    required this.onCycle,
+    required this.onEdit,
+    required this.onDelete,
+  });
+  final List<DetectedField> fields;
+  final int page;
+  final ValueChanged<int> onPage;
+  final RedactionAction Function(DetectedField) selected;
+  final RedactionAction Function(DetectedField) effective;
+  final Decision? Function(DetectedField) decision;
+  final String? Function(DetectedField) ruleNote;
+  final bool enabled;
+  final void Function(DetectedField) onCycle;
+  final void Function(DetectedField) onEdit;
+  final void Function(DetectedField) onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = (fields.length / _pageSize).ceil();
+    final current = page.clamp(0, pages - 1);
+    final rows = fields.skip(current * _pageSize).take(_pageSize);
+    final small = Theme.of(context).textTheme.bodySmall;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Table(
+          columnWidths: const {
+            0: FlexColumnWidth(2.2),
+            1: FlexColumnWidth(1.6),
+            2: FlexColumnWidth(4),
+            3: FixedColumnWidth(40),
+          },
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          border: const TableBorder(
+            horizontalInside: BorderSide(color: Color(0xffd9e4df)),
+            bottom: BorderSide(color: Color(0xffd9e4df)),
+          ),
+          children: [
+            TableRow(
+              decoration: const BoxDecoration(color: Color(0xffe8f2ee)),
+              children: [
+                for (final h in ['Field', 'Action', 'Why', ''])
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(
+                      h,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+              ],
+            ),
+            for (final f in rows)
+              TableRow(
+                key: ValueKey(f.id),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(f.type.label),
+                  ),
+                  TextButton(
+                    onPressed: enabled ? () => onCycle(f) : null,
+                    style: TextButton.styleFrom(
+                      foregroundColor: actionColor(effective(f)),
+                      alignment: Alignment.centerLeft,
+                    ),
+                    child: Text(selected(f).label),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(decision(f)?.reasonLocal ?? '-', style: small),
+                        if (effective(f) != selected(f))
+                          Text(
+                            'Fully covered: no maskable value.',
+                            style: small,
+                          ),
+                        if (ruleNote(f) != null)
+                          Tooltip(
+                            message: ruleNote(f)!,
+                            child: Text(
+                              'Adjusted by safety rule',
+                              style: small?.copyWith(
+                                color: const Color(0xff885100),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuButton<bool>(
+                    tooltip: 'Edit ${f.type.label} box',
+                    enabled: enabled,
+                    padding: EdgeInsets.zero,
+                    onSelected: (edit) => edit ? onEdit(f) : onDelete(f),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(
+                        value: true,
+                        child: Text('Change field type'),
+                      ),
+                      PopupMenuItem(value: false, child: Text('Delete box')),
+                    ],
+                  ),
+                ],
+              ),
+          ],
+        ),
+        if (pages > 1)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                tooltip: 'Previous page',
+                onPressed: current > 0 ? () => onPage(current - 1) : null,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Text('Page ${current + 1} of $pages · ${fields.length} fields'),
+              IconButton(
+                tooltip: 'Next page',
+                onPressed: current < pages - 1
+                    ? () => onPage(current + 1)
+                    : null,
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
 }

@@ -82,3 +82,57 @@ Color actionColor(RedactionAction action) => switch (action) {
   RedactionAction.mask => const Color(0xff885100),
   RedactionAction.remove => const Color(0xffb3222d),
 };
+
+const stepLabels = ['Select image', 'Choose recipient', 'Result'];
+
+/// Three-step progress header shared by every screen of the flow.
+class StepHeader extends StatelessWidget {
+  const StepHeader({required this.current, super.key});
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    const green = Color(0xff096357);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 22),
+      child: Row(
+        children: [
+          for (var i = 0; i < stepLabels.length; i++) ...[
+            if (i > 0)
+              Expanded(
+                child: Container(
+                  height: 2,
+                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                  color: i <= current ? green : const Color(0xffd0ddd8),
+                ),
+              ),
+            CircleAvatar(
+              radius: 15,
+              backgroundColor: i <= current ? green : const Color(0xffd0ddd8),
+              child: i < current
+                  ? const Icon(Icons.check, size: 17, color: Colors.white)
+                  : Text(
+                      '${i + 1}',
+                      style: TextStyle(
+                        color: i <= current ? Colors.white : Colors.black54,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+            ),
+            const SizedBox(width: 6),
+            if (i == current || MediaQuery.sizeOf(context).width >= 640)
+              Text(
+                stepLabels[i],
+                style: TextStyle(
+                  fontWeight: i == current ? FontWeight.w700 : FontWeight.w500,
+                  color: i <= current
+                      ? const Color(0xff183531)
+                      : Colors.black54,
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}

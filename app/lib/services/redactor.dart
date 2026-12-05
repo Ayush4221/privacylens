@@ -76,9 +76,12 @@ Uint8List _render(RedactionTask task) {
     }
   }
 
-  // Draw removal regions last. They take precedence when boxes overlap.
+  // Pixelate then blur every redacted region so the original pixels are gone.
+  for (final region in regions) {
+    _blurRegion(canvas, region.box);
+  }
+  // Masked fields keep a readable last-4 label on a dark plate over the blur.
   for (final region in regions.where((entry) => entry.maskedText != null)) {
-    _fillRegion(canvas, region.box, img.ColorRgb8(46, 52, 51));
     if (regions.any(
       (other) => other.box != region.box && other.box.overlaps(region.box),
     )) {
@@ -93,6 +96,16 @@ Uint8List _render(RedactionTask task) {
     if (region.box.height < textFont.lineHeight + 2 ||
         region.box.width < _textWidth(label, textFont) + 8)
       continue;
+    _fillRegion(
+      canvas,
+      Rect.fromLTWH(
+        region.box.left,
+        region.box.top,
+        (_textWidth(label, textFont) + 8).toDouble(),
+        region.box.height,
+      ),
+      img.ColorRgb8(46, 52, 51),
+    );
     img.drawString(
       canvas,
       label,
@@ -101,9 +114,6 @@ Uint8List _render(RedactionTask task) {
       y: region.box.top.ceil() + 1,
       color: img.ColorRgb8(255, 255, 255),
     );
-  }
-  for (final region in regions.where((entry) => entry.maskedText == null)) {
-    _fillRegion(canvas, region.box, img.ColorRgb8(0, 0, 0));
   }
   for (final (index, line) in lines.indexed) {
     img.drawString(
@@ -127,6 +137,21 @@ void _fillRegion(img.Image canvas, Rect box, img.Color color) {
     y2: box.bottom.ceil() - 1,
     color: color,
   );
+}
+
+// Strong pixelation first (blocks bigger than a letter), then a Gaussian blur
+// for a soft look. Pixelation is what makes the text unrecoverable.
+void _blurRegion(img.Image canvas, Rect box) {
+  final x = box.left.floor();
+  final y = box.top.floor();
+  final w = math.min(box.right.ceil(), canvas.width) - x;
+  final h = math.min(box.bottom.ceil(), canvas.height) - y;
+  if (w < 2 || h < 2) return;
+  var region = img.copyCrop(canvas, x: x, y: y, width: w, height: h);
+  final block = math.max(8, math.min(w, h) ~/ 3);
+  region = img.pixelate(region, size: block, mode: img.PixelateMode.average);
+  region = img.gaussianBlur(region, radius: math.max(4, block ~/ 2));
+  img.compositeImage(canvas, region, dstX: x, dstY: y);
 }
 
 int _textWidth(String text, img.BitmapFont font) => text.codeUnits.fold(

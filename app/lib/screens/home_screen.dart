@@ -40,6 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<DetectedField>? _detected;
   String? _filename;
   String? _busy;
+  int _step = 0;
   String? _error;
 
   @override
@@ -153,6 +154,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            StepHeader(current: _step),
             Text(
               'Share a purpose-limited copy',
               style: theme.textTheme.headlineMedium?.copyWith(
@@ -162,12 +164,14 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             const SizedBox(height: 8),
             Text(
-              'Choose a document and recipient. Your image and detected text stay on this device.',
+              _step == 0
+                  ? 'Step 1: pick the document image. It stays on this device.'
+                  : 'Step 2: say who will receive it. Only field types are analysed.',
               style: theme.textTheme.bodyLarge,
             ),
             const SizedBox(height: 24),
-            WorkspaceColumns(
-              preview: Panel(
+            if (_step == 0)
+              Panel(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -262,10 +266,19 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 12),
                       Text(error, style: TextStyle(color: colors.error)),
                     ],
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: document != null && ready
+                          ? () => setState(() => _step = 1)
+                          : null,
+                      icon: const Icon(Icons.arrow_forward),
+                      label: const Text("Next: choose recipient"),
+                    ),
                   ],
                 ),
               ),
-              controls: Panel(
+            if (_step == 1)
+              Panel(
                 child: Form(
                   key: _formKey,
                   child: Column(
@@ -339,6 +352,14 @@ class _HomeScreenState extends State<HomeScreen> {
                             : null,
                         child: const Text('Mark fields manually'),
                       ),
+                      if (_step == 1)
+                        TextButton.icon(
+                          onPressed: ready
+                              ? () => setState(() => _step = 0)
+                              : null,
+                          icon: const Icon(Icons.arrow_back),
+                          label: const Text("Back to image"),
+                        ),
                       if (_busy case final status?) ...[
                         const SizedBox(height: 9),
                         const LinearProgressIndicator(),
@@ -349,7 +370,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),

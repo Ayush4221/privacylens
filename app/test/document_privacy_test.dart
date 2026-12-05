@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui';
@@ -82,9 +83,17 @@ void main() {
     await expectLater(DocumentImage.prepare(overwide), throwsFormatException);
   });
 
-  test('no-value mask and remove both burn opaque output pixels', () async {
+  test('remove and no-value mask blur the region so text is unreadable', () async {
     final source = img.Image(width: 360, height: 120);
     img.fill(source, color: img.ColorRgb8(255, 255, 255));
+    // High-contrast stripes stand in for text inside both boxes.
+    for (var x = 10; x < 140; x++) {
+      if (x % 4 < 2) {
+        for (var y = 10; y < 50; y++) {
+          source.setPixelRgb(x, y, 0, 0, 0);
+        }
+      }
+    }
     final document = await DocumentImage.prepare(img.encodePng(source));
     const fields = [
       DetectedField(
@@ -105,8 +114,13 @@ void main() {
       }, 'For custom use only'),
     );
     final png = img.decodePng(output)!;
-    expect(png.getPixel(20, 20).r, 0);
-    expect(png.getPixel(90, 20).r, 0);
+    for (final x0 in [10, 80]) {
+      final values = [
+        for (var x = x0 + 5; x < x0 + 55; x++) png.getPixel(x, 30).r.toInt(),
+      ];
+      final spread = values.reduce(math.max) - values.reduce(math.min);
+      expect(spread, lessThan(60), reason: 'stripes must be blurred away');
+    }
     expect(png.getPixel(300, 20).r, 255);
     expect(png.height, greaterThan(source.height));
   });
